@@ -272,21 +272,28 @@ class StudentStorage:
             raise
         self.ids, self.deleted, self.index = ids, deleted, table
 
-    def compact_file(self):
+    def compact_file(self, key=None):
         self._ready()
+        if key is not None:
+            key = student_id(key)
+            if key not in self.deleted:
+                raise ValueError("This deleted record is no longer available.")
         with tempfile.TemporaryDirectory(dir=self.directory) as stage:
             candidate = Path(stage) / "compact.dat"
-            removed = kept = 0
+            removed = kept = preserved = 0
             with candidate.open("wb") as output:
                 for row, raw in _scan(self.data):
-                    if row["deleted"]:
+                    if row["deleted"] and (key is None or row["student_id"] == key):
                         removed += 1
                     else:
                         output.write(raw)
-                        kept += 1
+                        if row["deleted"]:
+                            preserved += 1
+                        else:
+                            kept += 1
                 _sync(output)
             active, deleted = _catalog(candidate)
-            if deleted or len(active) != kept:
+            if len(active) != kept or len(deleted) != preserved or (key is not None and removed != 1):
                 raise ValueError("Compaction verification failed.")
             self._install(candidate, active, deleted, _build(active))
         return removed
@@ -359,7 +366,7 @@ class StudentStorage:
             shutil.copyfile(self.idx, idx)
             active, _ = _catalog(data)
             HashIndex.load(idx, active)
-            (package / "students.sha256").write_text(self._digest(data) + "\n", encoding="ascii")
+            (package / "students.sha256").write_bytes(self._digest(data).encode("ascii") + b"\n")
             package.rename(dest)
         return dest
 
@@ -370,7 +377,8 @@ class StudentStorage:
             candidate = Path(stage) / "restore.dat"
             shutil.copyfile(source / "students.dat", candidate)
             with (source / "students.sha256").open("rb") as manifest:
-                if manifest.read(66) != (self._digest(candidate) + "\n").encode("ascii"):
+                checksum = self._digest(candidate).encode("ascii")
+                if manifest.read() not in (checksum + b"\n", checksum + b"\r\n"):
                     raise ValueError("Backup checksum mismatch. Working database preserved.")
             active, deleted = _catalog(candidate)
             try:

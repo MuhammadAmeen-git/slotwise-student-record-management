@@ -30,13 +30,28 @@ class MaintenanceTests(unittest.TestCase):
         self.db.insert_student(student(15))
         self.assertEqual(self.db.get_storage_statistics()["active"], 3)
 
+    def test_compact_one_deleted_record_preserves_other_deleted_records(self):
+        self.db.delete_student(7)
+        raw = self.db.data.read_bytes()
+        self.assertEqual(self.db.compact_file(15), 1)
+        self.assertEqual(self.db.data.read_bytes(), raw[:64]+raw[128:])
+        self.assertEqual(self.db.deleted, {7: 0})
+        self.assertEqual(self.db.search_student(23)["offset"], 64)
+        self.db.restore_student(7)
+        self.assertEqual(self.db.search_student(7)["offset"], 0)
+        with self.assertRaises(ValueError):
+            self.db.compact_file(15)
+
     def test_backup_restore(self):
         backup = self.db.backup_database(self.root/"backups")
+        manifest = backup/"students.sha256"
+        self.assertEqual(manifest.read_bytes(), self.db._digest(backup/"students.dat").encode("ascii") + b"\n")
         raw = self.db.data.read_bytes()
         self.db.compact_file()
         for mode in ("valid", "bad", "missing"):
             idx = backup/"students.idx"
             if mode == "bad":
+                manifest.write_bytes(manifest.read_bytes().replace(b"\n", b"\r\n"))
                 idx.write_bytes(b"damaged")
             elif mode == "missing":
                 idx.unlink()

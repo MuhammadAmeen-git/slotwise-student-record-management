@@ -21,7 +21,7 @@ Use Python 3.9 or newer with Tkinter and a graphical desktop. All application im
 2. In **Storage Map**, seek ID 15. The trace shows a collision, a probe into bucket 0, the returned offset of 64, and the read of physical slot 1.
 3. In **Hex Viewer**, inspect slot 1. Select **Name** or click a byte in the record strip. Compare the UTF-8 data with its trailing null bytes.
 4. In **Records**, delete ID 7 and turn on **Show deleted**. Seeking ID 15 still works because a tombstone preserves its probe chain. Restore ID 7 to reverse the deletion.
-5. Delete ID 7 again. Adding another student now offers to reuse slot 0. Alternatively, choose **Compact** and ID 15 moves to slot 0, byte offset 0. Either operation permanently releases the overwritten or removed ID.
+5. Delete ID 7 again. Adding another student now offers to reuse slot 0. Alternatively, select deleted ID 7 and choose **Compact**; ID 15 moves to slot 0, byte offset 0. Either operation permanently releases the overwritten or removed ID.
 
 ## Project structure
 
@@ -72,7 +72,7 @@ Disk operations use one serialized background worker. Tk updates widgets on the 
 ## Persistence, exports and recovery
 
 - **Individual writes.** A local journal records the old bytes and file length before an append, overwrite or flag change. A completed delete writes one byte to the data file. Opening the database rolls back an interrupted record write before validating the index.
-- **Compaction.** Active records are copied in physical order to a temporary file, which is scanned and validated. Replacing the authoritative data file commits the new layout. If the application stops between index and data replacements, startup reconciles the index.
+- **Compaction.** In Records, select a deleted student and choose **Compact** to remove that student while preserving other deleted records. Records are copied in physical order to a temporary file, which is scanned and validated. Replacing the authoritative data file commits the new layout. If the application stops between index and data replacements, startup reconciles the index.
 - **CSV.** Export defaults to active records, supports deleted records on request and writes UTF-8 with a byte-order mark. Formula-like text receives an apostrophe in the exported cell. Student data in the database retains its original value.
 - **Backup.** Each backup folder holds both binary files and a SHA-256 checksum of the data. Restore verifies the checksum and record layout before replacing the working database. A missing or invalid backup index is rebuilt. Keep the checksum with its data file so an accidentally shortened backup, even by an exact multiple of 64 bytes, can be detected.
 - **Damaged working data.** If startup reports corruption, close the application and retain the entire damaged data folder. To recover through the interface, move that folder to a separate location, start Slotwise with a new empty data folder, and choose **Dashboard → Restore backup**. The original folder remains available for investigation.

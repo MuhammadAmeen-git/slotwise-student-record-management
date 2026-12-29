@@ -147,6 +147,8 @@ class InterfaceTests(unittest.TestCase):
         self.select(0)
         with patch("ui.messagebox.askyesno", return_value=True):
             self.click("Delete")
+            a.open_records("Deleted")
+            self.select(0)
             self.click("Compact")
         self.assertEqual(a.stats["total"], 0)
         a.go("Dashboard")
@@ -154,6 +156,28 @@ class InterfaceTests(unittest.TestCase):
              patch("ui.messagebox.askyesno", return_value=True):
             self.click("Restore backup")
         self.assertEqual(a.stats["active"], 1)
+
+    def test_compact_selected_deleted_student_only(self):
+        a = self.app
+        for key in (7, 15, 23):
+            self.add(key)
+        with patch("ui.messagebox.askyesno", return_value=True):
+            a.open_records()
+            self.select(0)
+            self.click("Delete")
+            a.open_records()
+            self.select(1)
+            self.click("Delete")
+            a.open_records("Deleted")
+            self.select(1)
+            self.click("Compact")
+        self.assertEqual([row["student_id"] for row in a.rows], [7, 23])
+        self.assertEqual(a.stats["deleted"], 1)
+        a.open_records("Deleted")
+        self.select(0)
+        with patch("ui.messagebox.askyesno", return_value=True):
+            self.click("Restore")
+        self.assertEqual(a.db.search_student(7)["offset"], 0)
 
     def test_resize_all_pages(self):
         self.add(1)
@@ -256,6 +280,32 @@ class InterfaceTests(unittest.TestCase):
         self.wait()
         self.assertEqual(results, [True])
         self.assertEqual(ticks, [threading.get_ident()]*5)
+
+    def test_minimum_size_keeps_actions_and_labels_readable_in_each_state(self):
+        a = self.app
+        self.root.geometry("940x640")
+        for state in ("empty", "populated", "deleted"):
+            if state == "populated":
+                self.add(7)
+            elif state == "deleted":
+                a.change("Delete fixture", lambda:a.db.delete_student(7), "Student 7 deleted.")
+                self.wait()
+            for page in a.nav:
+                a.go(page)
+                self.wait()
+                for widget in self.all_widgets():
+                    if isinstance(widget, ttk.Button):
+                        self.assertTrue(widget.winfo_ismapped(), (state, page, widget["text"]))
+                        self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth(),
+                                                (state, page, widget["text"]))
+                        self.assertGreaterEqual(widget.winfo_height(), widget.winfo_reqheight(),
+                                                (state, page, widget["text"]))
+                    if isinstance(widget, (ttk.Button, tk.Label)) and widget.winfo_ismapped():
+                        context = (state, page, widget["text"])
+                        self.assertGreaterEqual(widget.winfo_height(), widget.winfo_reqheight(), context)
+                        parent = widget.master
+                        self.assertLessEqual(widget.winfo_x()+widget.winfo_width(), parent.winfo_width(), context)
+                        self.assertLessEqual(widget.winfo_y()+widget.winfo_height(), parent.winfo_height(), context)
 
     def test_large_cached_search_and_page_changes(self):
         from record import pack_record
